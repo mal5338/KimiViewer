@@ -355,12 +355,7 @@ struct FilesPage {
   private async downloadFile(entry: FsEntry): Promise<void> {
     this.downloading.add(entry.path);
     try {
-      const buf = await this.fetchFile(entry.path);
-      const ctx = getContext(this) as common.Context;
-      const target = `${ctx.filesDir}/${entry.name}`;
-      const file = fileIo.openSync(target, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-      fileIo.writeSync(file.fd, buf);
-      fileIo.closeSync(file);
+      const target: string = await this.fetchAndSave(entry);
       // 弹出系统分享面板：用户可保存到文件管理/图库，或发到微信等应用
       this.shareFile(target, entry.name);
     } catch (e) {
@@ -477,12 +472,19 @@ struct FilesPage {
 
   /** 拉取文件内容并写入应用沙箱，返回本地路径 */
   private async fetchAndSave(entry: FsEntry): Promise<string> {
-    const buf = await this.fetchFile(entry.path);
+    const buf: ArrayBuffer = await this.fetchFile(entry.path);
     const ctx = getContext(this) as common.Context;
-    const target = `${ctx.filesDir}/${entry.name}`;
-    const file = fileIo.openSync(target, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-    fileIo.writeSync(file.fd, buf);
-    fileIo.closeSync(file);
+    const target: string = `${ctx.filesDir}/${entry.name}`;
+    const file: fileIo.File = await fileIo.open(target,
+      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+    try {
+      const written: number = await fileIo.write(file.fd, buf);
+      if (written !== buf.byteLength) {
+        throw new Error('文件写入不完整');
+      }
+    } finally {
+      await fileIo.close(file);
+    }
     return target;
   }
 

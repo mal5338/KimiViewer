@@ -199,14 +199,14 @@ struct DashboardPage {
         task.start();
       });
       // 下载完成后文件已落盘；任务记录交给系统自动过期清理
-      if (fileIo.statSync(tmpPath).size === 0) {
+      if ((await fileIo.stat(tmpPath)).size === 0) {
         throw new Error('empty file');
       }
     } catch (e) {
       console.error(`[Kimi] downloadFile 下载失败: ${(e as Error).message}`);
       promptAction.showToast({ message: '下载失败', duration: 2000 });
       try {
-        fileIo.unlinkSync(tmpPath);
+        await fileIo.unlink(tmpPath);
       } catch (err) { /* 临时文件可能尚未创建 */ }
       return;
     }
@@ -218,12 +218,12 @@ struct DashboardPage {
       if (!uris || uris.length === 0) {
         return; // 用户取消保存
       }
-      const dst = fileIo.openSync(uris[0],
+      const dst: fileIo.File = await fileIo.open(uris[0],
         fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
       try {
-        await fileIo.copyFile(tmpPath, dst.fd);   // 异步拷贝必须等待，否则 closeSync 先关 fd 导致 0 KB
+        await fileIo.copyFile(tmpPath, dst.fd);
       } finally {
-        fileIo.closeSync(dst);
+        await fileIo.close(dst);
       }
       promptAction.showToast({ message: `已保存 ${name}`, duration: 2500 });
     } catch (e) {
@@ -231,7 +231,7 @@ struct DashboardPage {
       promptAction.showToast({ message: '保存失败', duration: 2000 });
     } finally {
       try {
-        fileIo.unlinkSync(tmpPath);
+        await fileIo.unlink(tmpPath);
       } catch (err) { /* 清理临时文件失败可忽略 */ }
     }
   }
